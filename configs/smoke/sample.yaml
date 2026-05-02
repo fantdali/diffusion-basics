@@ -1,0 +1,18 @@
+checkpoint: outputs/smoke/checkpoints/latest
+method: ddpm
+steps: 2
+num_images: 2
+batch_size: 2
+output: outputs/smoke/samples/ddpm-2-steps.png
+tensorboard_log_dir: outputs/smoke/tensorboard/manual-samples
+device: auto
+seed: 42
+
+hydra:
+  run:
+    dir: outputs/smoke/hydra/sample/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  job:
+    chdir: false
+  job_logging:
+    root:
+      level: WARNING

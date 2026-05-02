@@ -1,0 +1,34 @@
+dataset: huggan/few-shot-cat
+split: train
+image_size: 64
+repeat_dataset: 1
+random_horizontal_flip: true
+random_resized_crop: false
+random_crop_scale_min: 0.85
+color_jitter: 0.0
+epochs: 1
+batch_size: 1
+learning_rate: 0.0001
+lr_warmup_steps: 0
+num_train_timesteps: 10
+max_train_samples: 2
+eval_every: 1
+save_model_every: 1
+sample_steps: 2
+num_eval_images: 2
+output_dir: outputs/smoke
+run_name: smoke
+resume_from_checkpoint:
+mixed_precision: "no"
+gradient_accumulation_steps: 1
+max_grad_norm: 1.0
+seed: 42
+
+hydra:
+  run:
+    dir: outputs/smoke/hydra/train/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  job:
+    chdir: false
+  job_logging:
+    root:
+      level: WARNING

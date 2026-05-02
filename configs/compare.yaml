@@ -1,0 +1,18 @@
+checkpoint: outputs/checkpoints/latest
+ddpm_steps: 1000
+ddim_steps: 100
+num_images: 16
+batch_size: 16
+output_dir: outputs/samples/comparison
+tensorboard_log_dir: outputs/tensorboard/sampler-comparison
+device: auto
+seed: 42
+
+hydra:
+  run:
+    dir: outputs/hydra/compare/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  job:
+    chdir: false
+  job_logging:
+    root:
+      level: WARNING

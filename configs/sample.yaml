@@ -1,0 +1,18 @@
+checkpoint: outputs/checkpoints/latest
+method: ddpm
+steps: 100
+num_images: 16
+batch_size: 16
+output: outputs/samples/ddpm-100-steps.png
+tensorboard_log_dir: outputs/tensorboard/manual-samples
+device: auto
+seed: 42
+
+hydra:
+  run:
+    dir: outputs/hydra/sample/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  job:
+    chdir: false
+  job_logging:
+    root:
+      level: WARNING

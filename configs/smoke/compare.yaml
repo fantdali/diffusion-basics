@@ -1,0 +1,18 @@
+checkpoint: outputs/smoke/checkpoints/latest
+ddpm_steps: 2
+ddim_steps: 2
+num_images: 2
+batch_size: 2
+output_dir: outputs/smoke/samples/comparison
+tensorboard_log_dir: outputs/smoke/tensorboard/sampler-comparison
+device: auto
+seed: 42
+
+hydra:
+  run:
+    dir: outputs/smoke/hydra/compare/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  job:
+    chdir: false
+  job_logging:
+    root:
+      level: WARNING
