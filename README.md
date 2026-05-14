@@ -1,70 +1,152 @@
-# DDPM/DDIM cat diffusion
+# Обучение диффузионной модели на датасете котов
 
-## Dataset
+Проект обучает DDPM-модель для генерации изображений котов 64x64 и сравнивает два способа сэмплинга: DDPM и DDIM. Основной код вынесен в скрипты в `src/`, эксперименты и запуск сохранены в [diffusion.ipynb](diffusion.ipynb).
 
-- Dataset: [`huggan/few-shot-cat`](https://huggingface.co/datasets/huggan/few-shot-cat)
-- Data type: A small collection of cat images.
-- Preprocessing: Resize to 64x64, random horizontal flip, convert to RGB, normalize pixels to the range [-1, 1].
+## Выбранный датасет
 
-## Model architecture
+- Датасет: [`huggan/few-shot-cat`](https://huggingface.co/datasets/huggan/few-shot-cat).
+- Размер: 160 изображений в split `train`.
+- Тип данных: небольшая коллекция изображений котов.
+- Предобработка: перевод в RGB, resize до `64x64`, случайный горизонтальный flip, перевод в тензор и нормализация пикселей в диапазон `[-1, 1]`.
 
-- Model: `diffusers.UNet2DModel`
-- Input size: `3 x 64 x 64`
-- Block channels: `(128, 128, 256, 256, 512, 512)`
-- Attention blocks: `AttnDownBlock2D` and `AttnUpBlock2D`
-- Diffusion scheduler: `DDPMScheduler` with `squaredcos_cap_v2`
-- Training loop: `Accelerator`, gradient accumulation, gradient clipping, cosine learning-rate schedule with warmup
-- Loss: `MSE(noise_pred, noise)`
+## Архитектура модели
 
-## Run
+- Модель: `diffusers.UNet2DModel`.
+- Пространство генерации: пиксельное.
+- Размер входа и выхода: `3 x 64 x 64`.
+- Количество параметров: `113 673 219`.
+- Каналы блоков UNet: `(128, 128, 256, 256, 512, 512)`.
+- Блоки attention: `AttnDownBlock2D` и `AttnUpBlock2D`.
+- Количество diffusion timesteps при обучении: `1000`.
+- Scheduler: `DDPMScheduler` с `beta_schedule="squaredcos_cap_v2"` и `prediction_type="epsilon"`.
+- Loss: `MSE(noise_pred, noise)`.
 
-Installing dependencies:
+## Запуск
+
+Зависимости зафиксированы через `uv` в [pyproject.toml](pyproject.toml) и [uv.lock](uv.lock).
+
+Установка:
 
 ```bash
 uv sync
 ```
 
-Viewing loss curves, validation samples, and timing metrics in TensorBoard:
+Обучение:
+
+```bash
+uv run python src/train.py --config-name train
+```
+
+Продолжение обучения с последнего чекпоинта, как в ноутбуке:
+
+```bash
+uv run python src/train.py --config-name train resume_from_checkpoint=outputs/checkpoints/latest epochs=750
+```
+
+Генерация DDPM:
+
+```bash
+uv run python src/sample.py --config-name sample steps=1000 output=outputs/samples/ddpm-1000-steps.png
+```
+
+Генерация DDIM:
+
+```bash
+uv run python src/sample.py --config-name sample_ddim steps=100 output=outputs/samples/ddim-100-steps.png
+```
+
+Сравнение DDPM и DDIM:
+
+```bash
+uv run python src/compare_samplers.py
+```
+
+Просмотр логов, loss и изображений в TensorBoard:
 
 ```bash
 uv run tensorboard --logdir outputs/tensorboard
 ```
 
-Training:
+В репозиторий не включаю, тк в ноутбуке уже есть сохраненные сетки изображений и скриншоты TensorBoard для отчетности.
 
-```bash
-uv run python src/train.py
-```
+## Параметры обучения
 
-Generate DDPM:
+- Разрешение: `64x64`.
+- Batch size: `16`.
+- Epochs: сначала `500`, затем дообучение до `750`.
+- Learning rate: `1e-4`.
+- LR schedule: cosine with warmup, `50` warmup steps.
+- Gradient clipping: `max_grad_norm=1.0`.
+- Валидационная генерация: каждые `25` эпох по `16` изображений.
+- Чекпоинты: каждые `25` эпох в `outputs/checkpoints/epoch-XXXX`.
+- Логи TensorBoard: `outputs/tensorboard/`.
+- Железо: Apple M4 Pro, MPS backend.
 
-```bash
-uv run python src/sample.py --config-name sample
-```
+## Результаты
 
-Generate DDIM:
+### Loss
 
-```bash
-uv run python src/sample.py --config-name sample_ddim
-```
+Loss логировался в TensorBoard через `Accelerator`. В ноутбуке модель стартовала с loss около `0.978` на первой эпохе, быстро вышла в область ниже `0.1`, а на этапе дообучения до `750` эпох значения находились примерно в диапазоне `0.01-0.06`.
 
-## Training Parameters
+![График loss из TensorBoard](assets/report/tensorboard_loss.png)
 
-Basic parameters used in the code:
+### Примеры сгенерированных изображений
 
-- Resolution: 64x64
-- Batch size: 16
-- Epochs: 750
-- Learning rate: 1e-4
-- LR schedule: cosine with warmup
-- Training timesteps: 1000
-- Augmentation: horizontal flip
-- Validation sampling: every N epochs via eval_every in the config
-- Checkpoints: `outputs/checkpoints/epoch-XXXX`
-- TensorBoard logs: `outputs/tensorboard/`
+Ниже финальная validation сетка после обучения до `750` эпох.
 
-## Results
+![Примеры генерации после обучения](assets/report/generated_samples.png)
 
-DDPM and DDIM use the same trained model but differ in their sampling process. DDPM uses stochastic stepwise denoising. DDIM allows for a shorter deterministic trajectory, so it often generates faster but with lower quality.
+### Сравнение DDPM и DDIM
 
-See the [notebook](diffusion.ipynb) for generated samples and comparison of the two samplers at different number of steps.
+DDPM и DDIM используют один и тот же обученный UNet, но отличаются траекторией денойзинга. DDPM выполняет стохастический пошаговый процесс, а DDIM позволяет идти по более короткой детерминированной траектории.
+
+Субъективно DDPM дает более качественные и стабильные изображения на обученной модели. У DDIM преимущество в скорости проявляется, когда он запускается с меньшим числом шагов. При одинаковом числе шагов время почти одинаковое.
+
+![Сравнение DDPM и DDIM по количеству шагов](assets/report/ddpm_vs_ddim.png)
+
+Время генерации из ноутбука для `16` изображений:
+
+| Метод | Шаги |    Время | Время на изображение |
+| ----- | ---: | -------: | -------------------: |
+| DDIM  |   10 |  `2.00s` |             `0.125s` |
+| DDPM  |   50 |  `9.76s` |             `0.610s` |
+| DDIM  |   50 |  `9.13s` |             `0.571s` |
+| DDPM  |  100 | `18.36s` |             `1.148s` |
+| DDIM  |  100 | `17.98s` |             `1.124s` |
+| DDPM  |  500 | `89.86s` |             `5.617s` |
+| DDIM  |  500 | `88.86s` |             `5.554s` |
+
+Отдельное сравнение базовых режимов:
+
+| Режим | Шаги | Время для 16 изображений | Время на изображение |
+| ----- | ---: | -----------------------: | -------------------: |
+| DDPM  | 1000 |                `182.56s` |             `11.41s` |
+| DDIM  |  100 |                 `18.08s` |              `1.13s` |
+
+В этом режиме DDIM примерно в `10x` быстрее, но по субъективной оценке качество DDPM лучше. FID не считался.
+
+## Дополнительные эксперименты
+
+Дополнительно проверялось влияние количества шагов сэмплинга для обеих стратегий. Для DDIM были запущены `10`, `50`, `100` и `500` шагов, для DDPM - `50`, `100`, `500` и `1000` шагов. Эксперимент показал, что увеличение числа шагов повышает стабильность генерации, но увеличивает время линейно. Поэтому в моем случае для обученной модели DDIM полезен как быстрый режим предпросмотра, а DDPM лучше подходит для финальной генерации, когда важнее качество.
+
+## Выводы
+
+Удалось реализовать полный pipeline обучения диффузионной модели: загрузку и предобработку датасета, обучение UNet, логирование loss в TensorBoard, регулярную validation-генерацию, сохранение чекпоинтов и отдельные скрипты для DDPM/DDIM-сэмплинга.
+
+Главный практический вывод: ускорение DDIM достигается в первую очередь за счет меньшего количества шагов, а не за счет более дешевого шага. На маленьком датасете из 160 изображений модель научилась генерировать узнаваемые изображения котов, но качество ограничено разрешением `64x64` и размером датасета. Для более строгой оценки качества стоило бы добавить FID или другую численную метрику, а также обучить модель на большем наборе изображений.
+
+## Демо
+
+Основная демонстрация это обучение и анализ в [diffusion.ipynb](diffusion.ipynb), TensorBoard и сохраненные сетки изображений. Ниже показаны промежуточные validation-сэмплы, которые сохранялись во время обучения каждые `25` эпох. По ним видно, как модель постепенно переходит от шумных цветовых пятен к более устойчивым изображениям котов.
+
+### Epoch 25
+
+![Validation samples на эпохе 25](assets/report/validation-epoch-0025.png)
+
+### Epoch 250
+
+![Validation samples на эпохе 250](assets/report/validation-epoch-0250.png)
+
+### Epoch 450
+
+![Validation samples на эпохе 450](assets/report/validation-epoch-0450.png)
